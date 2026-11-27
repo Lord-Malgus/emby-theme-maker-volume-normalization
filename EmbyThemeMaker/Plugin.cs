@@ -2,24 +2,22 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using EmbyThemeMaker.Config;
-using EmbyThemeMaker.UI;
 using MediaBrowser.Common.Plugins;
 using MediaBrowser.Controller;
 using MediaBrowser.Model.Drawing;
 using MediaBrowser.Model.Logging;
 using MediaBrowser.Model.Plugins;
-using MediaBrowser.Model.Plugins.UI;
 
 namespace EmbyThemeMaker
 {
     /// <summary>
-    /// Entry point for the Theme Maker plugin. Uses Emby's code-driven UI (IHasUIPages) so the
-    /// settings page renders natively (no HTML/JS). The generation logic runs from Scheduled Tasks.
+    /// Entry point for the Theme Maker plugin. Uses <see cref="IHasWebPages"/> with an embedded
+    /// card-based HTML/JS settings page and <see cref="ThemeMakerOptionsStore"/> as the backing
+    /// store. The generation and normalization logic runs from Scheduled Tasks.
     /// </summary>
-    public class Plugin : BasePlugin, IHasUIPages, IHasPluginConfiguration, IHasThumbImage
+    public class Plugin : BasePlugin, IHasWebPages, IHasPluginConfiguration, IHasThumbImage
     {
         private readonly ThemeMakerOptionsStore _optionsStore;
-        private List<IPluginUIPageController> _pages;
 
         public static Plugin Instance { get; private set; }
 
@@ -29,7 +27,7 @@ namespace EmbyThemeMaker
             _optionsStore = new ThemeMakerOptionsStore(applicationHost, logger, Name);
             Instance = this;
             logger.Info("[ThemeMaker] plugin loaded. Run it from Dashboard -> Scheduled Tasks: " +
-                        "\"Theme Maker: Generate\" or \"Theme Maker: Preview (read-only)\".");
+                        "\"Theme Maker: Generate\", \"Theme Maker: Preview (read-only)\", or \"Theme Maker: Normalize Existing Themes\".");
         }
 
         public override string Name => "Theme Maker";
@@ -50,30 +48,39 @@ namespace EmbyThemeMaker
         /// <summary>Live, persisted settings — the single source of truth for the plugin.</summary>
         public ThemeMakerOptions Options => _optionsStore.GetOptions();
 
-        public IReadOnlyCollection<IPluginUIPageController> UIPageControllers
+        public IEnumerable<PluginPageInfo> GetPages()
         {
-            get
+            var ns = GetType().Namespace;
+            return new[]
             {
-                if (_pages == null)
+                new PluginPageInfo
                 {
-                    _pages = new List<IPluginUIPageController>
-                    {
-                        new ThemeMakerPageController(GetPluginInfo(), _optionsStore)
-                    };
-                }
-
-                return _pages.AsReadOnly();
-            }
+                    Name = "ThemeMaker",
+                    DisplayName = "Theme Maker",
+                    MenuIcon = "movie",
+                    EnableInMainMenu = true,
+                    IsMainConfigPage = true,
+                    EmbeddedResourcePath = ns + ".Configuration.Settings.html",
+                },
+                new PluginPageInfo
+                {
+                    Name = "ThemeMakerSettings",
+                    EmbeddedResourcePath = ns + ".Configuration.Settings.js",
+                },
+            };
         }
 
-        // IHasPluginConfiguration — settings live in ThemeMakerOptionsStore; the legacy
-        // BasePluginConfiguration is unused but present to satisfy the interface.
-        public Type ConfigurationType => typeof(ThemeMakerPageController);
+        public Type ConfigurationType => typeof(ThemeMakerPluginConfiguration);
 
-        public BasePluginConfiguration Configuration { get; } = new BasePluginConfiguration();
+        public BasePluginConfiguration Configuration =>
+            ThemeMakerPluginConfiguration.FromOptions(_optionsStore.GetOptions());
 
         public void UpdateConfiguration(BasePluginConfiguration configuration)
         {
+            if (configuration is ThemeMakerPluginConfiguration dto)
+            {
+                _optionsStore.SetOptions(dto.ToOptions());
+            }
         }
 
         public void SetStartupInfo(Action<string> directoryCreateFn)

@@ -41,6 +41,8 @@
 
   <ItemGroup>
     <EmbeddedResource Include="thumb.png" />
+    <EmbeddedResource Include="Configuration\Settings.html" />
+    <EmbeddedResource Include="Configuration\Settings.js" />
   </ItemGroup>
 
   <ItemGroup>

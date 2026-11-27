@@ -1,0 +1,419 @@
+<div is="emby-scroller"
+     class="view flex flex-direction-column scrollFrameY flex-grow"
+     data-horizontal="false"
+     data-forcescrollbar="true"
+     data-centerfocus="true"
+     data-bindheader="true"
+     data-controller="__plugin/ThemeMakerSettings"
+     data-title="Theme Maker">
+  <style>
+    .tm-container {
+      max-width: 960px;
+      margin: 0 auto;
+      padding-bottom: 2em;
+    }
+    .tm-card {
+      background: rgba(128, 128, 128, 0.12);
+      border: 1px solid rgba(128, 128, 128, 0.25);
+      border-radius: 8px;
+      padding: 1.25em;
+      margin-bottom: 1.25em;
+    }
+    .tm-header-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.75em;
+      margin-bottom: 0.75em;
+    }
+    .tm-card-title {
+      display: flex;
+      align-items: center;
+      gap: 0.6em;
+      font-size: 1.06em;
+      font-weight: 600;
+    }
+    .tm-card-summary {
+      list-style: none;
+      cursor: pointer;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.75em;
+      user-select: none;
+    }
+    .tm-card-summary::-webkit-details-marker {
+      display: none;
+    }
+    .tm-chevron::before {
+      content: '\25B8';
+      display: inline-block;
+      transition: transform 0.15s ease;
+      opacity: 0.7;
+    }
+    details[open] > .tm-card-summary .tm-chevron::before {
+      transform: rotate(90deg);
+    }
+    .tm-card-body {
+      margin-top: 0.9em;
+      padding-top: 0.9em;
+      border-top: 1px solid rgba(128, 128, 128, 0.2);
+    }
+    .tm-dot {
+      width: 9px;
+      height: 9px;
+      border-radius: 50%;
+      display: inline-block;
+      background: rgba(128, 128, 128, 0.5);
+    }
+    .tm-dot.is-enabled {
+      background: #3fb950;
+    }
+    .tm-badge {
+      font-size: 0.78em;
+      padding: 0.2em 0.65em;
+      border-radius: 999px;
+      border: 1px solid rgba(128, 128, 128, 0.35);
+      opacity: 0.9;
+    }
+    .tm-badge.is-enabled {
+      background: rgba(46, 160, 67, 0.2);
+      border-color: rgba(46, 160, 67, 0.55);
+    }
+    .tm-note {
+      font-size: 0.9em;
+      opacity: 0.8;
+      line-height: 1.45;
+      margin-top: 0.75em;
+    }
+    .tm-settings-grid {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: flex-end;
+      gap: 1.15em;
+      margin-top: 0.65em;
+    }
+    .tm-field {
+      display: flex;
+      flex-direction: column;
+      gap: 0.35em;
+      min-width: 170px;
+      flex: 1 1 200px;
+    }
+    .tm-field-wide {
+      flex: 1 1 100%;
+    }
+    .tm-field label {
+      font-size: 0.92em;
+      opacity: 0.9;
+    }
+    .tm-input,
+    .tm-select {
+      background: rgba(0, 0, 0, 0.22);
+      color: inherit;
+      border: 1px solid rgba(128, 128, 128, 0.35);
+      border-radius: 5px;
+      padding: 0.55em 0.7em;
+      font: inherit;
+      box-sizing: border-box;
+      width: 100%;
+    }
+    select.tm-select option {
+      background-color: #1f1f1f;
+      color: #f0f0f0;
+    }
+    .tm-checks {
+      display: flex;
+      flex-direction: column;
+      gap: 0.65em;
+      margin-top: 1em;
+    }
+    .tm-check-label {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.55em;
+      cursor: pointer;
+      user-select: none;
+    }
+    .tm-check-label input[type="checkbox"] {
+      accent-color: #52b54b;
+    }
+    .tm-toast {
+      padding: 0.75em 1em;
+      border-radius: 6px;
+      margin-bottom: 1em;
+      display: none;
+      font-weight: 500;
+    }
+    .tm-toast.is-ok {
+      display: block;
+      background: rgba(46, 160, 67, 0.2);
+      border: 1px solid rgba(46, 160, 67, 0.5);
+    }
+    .tm-toast.is-err {
+      display: block;
+      background: rgba(220, 53, 69, 0.2);
+      border: 1px solid rgba(220, 53, 69, 0.5);
+    }
+    .tm-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.6em;
+      margin-top: 0.85em;
+    }
+    .tm-btn {
+      padding: 0.5em 0.95em;
+      border-radius: 5px;
+      border: 1px solid rgba(128, 128, 128, 0.35);
+      background: rgba(128, 128, 128, 0.2);
+      color: inherit;
+      font: inherit;
+      cursor: pointer;
+    }
+    .tm-btn.is-primary {
+      background: #52b54b;
+      border-color: #52b54b;
+      color: #fff;
+      font-weight: 600;
+    }
+    .tm-btn:disabled {
+      opacity: 0.5;
+      cursor: not-allowed;
+    }
+  </style>
+
+  <div class="scrollSlider flex-grow flex-direction-column padded-left padded-left-page padded-right padded-top-page padded-bottom-page">
+    <div class="tm-container">
+      <h2>Theme Maker</h2>
+
+      <div id="tmToast" class="tm-toast" role="status" aria-live="polite"></div>
+
+      <form id="tmForm" novalidate>
+        <div class="tm-card">
+          <div class="tm-header-row">
+            <span class="tm-card-title">Output &amp; Scope</span>
+          </div>
+          <div class="tm-settings-grid">
+            <div class="tm-field">
+              <label for="tmMode">Output mode</label>
+              <select id="tmMode" name="mode" class="tm-select">
+                <option value="Video">Video (backdrops/theme.mp4)</option>
+                <option value="Audio">Audio (theme.mp3)</option>
+                <option value="Both">Both (video + audio)</option>
+              </select>
+            </div>
+            <div class="tm-field">
+              <label for="tmAudioLang">Preferred audio language</label>
+              <input type="text" id="tmAudioLang" name="audioLang" class="tm-input" placeholder="e.g. eng, jpn (blank = first)" />
+            </div>
+            <div class="tm-field">
+              <label for="tmLimit">Item limit (0 = no limit)</label>
+              <input type="number" id="tmLimit" name="limit" class="tm-input" min="0" step="1" value="0" />
+            </div>
+          </div>
+          <div class="tm-settings-grid">
+            <div class="tm-field tm-field-wide">
+              <label for="tmOnlyUnderPath">Only under this folder (optional)</label>
+              <input type="text" id="tmOnlyUnderPath" name="onlyUnderPath" class="tm-input" placeholder="Leave empty to process all libraries" />
+            </div>
+          </div>
+          <div class="tm-checks">
+            <label class="tm-check-label">
+              <input type="checkbox" id="tmForce" name="force" />
+              <span>Overwrite existing themes</span>
+            </label>
+            <label class="tm-check-label">
+              <input type="checkbox" id="tmIncludeMovies" name="includeMovies" />
+              <span>Include movies when generating from intro markers</span>
+            </label>
+          </div>
+          <div class="tm-note">
+            Turns Emby intro markers into per-series/movie theme videos and music using the server's built-in ffmpeg.
+          </div>
+        </div>
+
+        <div class="tm-card">
+          <div class="tm-header-row">
+            <span class="tm-card-title">
+              <span id="tmNormDot" class="tm-dot"></span>
+              <span>Audio Loudness (EBU R128)</span>
+            </span>
+            <span id="tmNormBadge" class="tm-badge">Disabled</span>
+          </div>
+          <div class="tm-checks" style="margin-top: 0;">
+            <label class="tm-check-label">
+              <input type="checkbox" id="tmNormalizeAudio" name="normalizeAudio" />
+              <span>Normalize audio loudness using two-pass linear loudnorm</span>
+            </label>
+          </div>
+          <div class="tm-settings-grid">
+            <div class="tm-field">
+              <label for="tmTargetLoudnessLufs">Target loudness (LUFS)</label>
+              <input type="number" id="tmTargetLoudnessLufs" name="targetLoudnessLufs" class="tm-input" min="-50" max="-5" step="0.5" value="-28" />
+            </div>
+            <div class="tm-field">
+              <label for="tmTruePeakDb">True peak ceiling (dBTP)</label>
+              <input type="number" id="tmTruePeakDb" name="truePeakDb" class="tm-input" min="-9" max="0" step="0.5" value="-2" />
+            </div>
+            <div class="tm-field">
+              <label for="tmLoudnessRangeLu">Loudness range LRA (LU)</label>
+              <input type="number" id="tmLoudnessRangeLu" name="loudnessRangeLu" class="tm-input" min="1" max="50" step="0.5" value="11" />
+            </div>
+            <div class="tm-field">
+              <label for="tmNormalizeToleranceLu">Skip tolerance (LU)</label>
+              <input type="number" id="tmNormalizeToleranceLu" name="normalizeToleranceLu" class="tm-input" min="0.1" max="10" step="0.1" value="1.5" />
+            </div>
+          </div>
+          <div class="tm-checks">
+            <label class="tm-check-label">
+              <input type="checkbox" id="tmNormalizeVideoBackdropAudio" name="normalizeVideoBackdropAudio" />
+              <span>Normalize video backdrop audio (backdrops/theme.mp4)</span>
+            </label>
+            <label class="tm-check-label">
+              <input type="checkbox" id="tmNormalizeIncludeMovies" name="normalizeIncludeMovies" />
+              <span>Include movies when running Normalize Existing Themes</span>
+            </label>
+          </div>
+          <div class="tm-note">
+            -28 LUFS gives a comfortable, consistent background theme level; -24 LUFS matches standard TV broadcast loudness.
+          </div>
+        </div>
+
+        <div class="tm-card">
+          <div class="tm-header-row">
+            <span class="tm-card-title">Execution</span>
+          </div>
+          <div class="tm-settings-grid">
+            <div class="tm-field">
+              <label for="tmJobs">Parallel encodes (1–16)</label>
+              <input type="number" id="tmJobs" name="jobs" class="tm-input" min="1" max="16" step="1" value="1" />
+            </div>
+            <div class="tm-field">
+              <label for="tmMaxNewThemesPerRun">Max new themes per Generate run (0 = no limit)</label>
+              <input type="number" id="tmMaxNewThemesPerRun" name="maxNewThemesPerRun" class="tm-input" min="0" step="1" value="1" />
+            </div>
+          </div>
+          <div class="tm-checks">
+            <label class="tm-check-label">
+              <input type="checkbox" id="tmRefreshAfter" name="refreshAfter" />
+              <span>Scan library after generating new theme files</span>
+            </label>
+          </div>
+          <div class="tm-note">
+            Run tasks from Dashboard &rarr; Scheduled Tasks: <strong>Theme Maker: Preview (read-only)</strong>, <strong>Theme Maker: Generate</strong>, and <strong>Theme Maker: Normalize Existing Themes</strong>.
+          </div>
+        </div>
+
+        <details class="tm-card">
+          <summary class="tm-card-summary">
+            <span class="tm-card-title">
+              <span class="tm-chevron"></span>
+              <span>Intro Selection</span>
+            </span>
+            <span class="tm-badge">Advanced</span>
+          </summary>
+          <div class="tm-card-body">
+            <div class="tm-settings-grid">
+              <div class="tm-field">
+                <label for="tmPrefer">Source episode</label>
+                <select id="tmPrefer" name="prefer" class="tm-select">
+                  <option value="Median">Median (robust)</option>
+                  <option value="First">First episode</option>
+                </select>
+              </div>
+              <div class="tm-field">
+                <label for="tmMinIntro">Minimum intro length (s)</label>
+                <input type="number" id="tmMinIntro" name="minIntro" class="tm-input" min="0" step="0.5" value="8" />
+              </div>
+              <div class="tm-field">
+                <label for="tmMaxIntro">Maximum intro length (s)</label>
+                <input type="number" id="tmMaxIntro" name="maxIntro" class="tm-input" min="0" step="0.5" value="150" />
+              </div>
+              <div class="tm-field">
+                <label for="tmPadStart">Pad start (s)</label>
+                <input type="number" id="tmPadStart" name="padStart" class="tm-input" min="0" step="0.1" value="0" />
+              </div>
+              <div class="tm-field">
+                <label for="tmPadEnd">Pad end (s)</label>
+                <input type="number" id="tmPadEnd" name="padEnd" class="tm-input" min="0" step="0.1" value="0" />
+              </div>
+            </div>
+          </div>
+        </details>
+
+        <details class="tm-card">
+          <summary class="tm-card-summary">
+            <span class="tm-card-title">
+              <span class="tm-chevron"></span>
+              <span>Encoding &amp; Output Files</span>
+            </span>
+            <span class="tm-badge">Advanced</span>
+          </summary>
+          <div class="tm-card-body">
+            <div class="tm-settings-grid">
+              <div class="tm-field">
+                <label for="tmMaxHeight">Max video height</label>
+                <input type="number" id="tmMaxHeight" name="maxHeight" class="tm-input" min="64" step="1" value="1080" />
+              </div>
+              <div class="tm-field">
+                <label for="tmCrf">Video quality (CRF 0–51)</label>
+                <input type="number" id="tmCrf" name="crf" class="tm-input" min="0" max="51" step="1" value="20" />
+              </div>
+              <div class="tm-field">
+                <label for="tmPreset">Encoder preset</label>
+                <select id="tmPreset" name="preset" class="tm-select">
+                  <option value="UltraFast">UltraFast</option>
+                  <option value="SuperFast">SuperFast</option>
+                  <option value="VeryFast">VeryFast</option>
+                  <option value="Faster">Faster</option>
+                  <option value="Fast">Fast</option>
+                  <option value="Medium">Medium</option>
+                  <option value="Slow">Slow</option>
+                  <option value="Slower">Slower</option>
+                  <option value="VerySlow">VerySlow</option>
+                </select>
+              </div>
+              <div class="tm-field">
+                <label for="tmMaxRate">Peak bitrate cap (optional)</label>
+                <input type="text" id="tmMaxRate" name="maxRate" class="tm-input" placeholder="e.g. 4M or 3500k" />
+              </div>
+              <div class="tm-field">
+                <label for="tmAudioBitrate">Audio bitrate</label>
+                <input type="text" id="tmAudioBitrate" name="audioBitrate" class="tm-input" placeholder="192k" value="192k" />
+              </div>
+              <div class="tm-field">
+                <label for="tmFadeIn">Fade in (s)</label>
+                <input type="number" id="tmFadeIn" name="fadeIn" class="tm-input" min="0" step="0.1" value="0.5" />
+              </div>
+              <div class="tm-field">
+                <label for="tmFadeOut">Fade out (s)</label>
+                <input type="number" id="tmFadeOut" name="fadeOut" class="tm-input" min="0" step="0.1" value="1.0" />
+              </div>
+            </div>
+            <div class="tm-settings-grid">
+              <div class="tm-field">
+                <label for="tmOutDirName">Backdrop subfolder</label>
+                <input type="text" id="tmOutDirName" name="outDirName" class="tm-input" value="backdrops" />
+              </div>
+              <div class="tm-field">
+                <label for="tmOutName">Video filename</label>
+                <input type="text" id="tmOutName" name="outName" class="tm-input" value="theme.mp4" />
+              </div>
+              <div class="tm-field">
+                <label for="tmAudioOutName">Audio filename</label>
+                <input type="text" id="tmAudioOutName" name="audioOutName" class="tm-input" value="theme.mp3" />
+              </div>
+            </div>
+          </div>
+        </details>
+
+        <div class="tm-actions">
+          <button type="submit" id="tmSaveBtn" class="tm-btn is-primary" disabled>Save Settings</button>
+          <button type="button" id="tmReloadBtn" class="tm-btn">Reload</button>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>

@@ -1,7 +1,9 @@
 using System;
+using System.IO;
 using EmbyThemeMaker.Config;
 using EmbyThemeMaker.Theme;
 using MediaBrowser.Common.Plugins;
+using MediaBrowser.Model.Plugins;
 using Xunit;
 
 namespace EmbyThemeMaker.Tests
@@ -170,6 +172,76 @@ video:0KiB audio:10228KiB subtitle:0KiB global headers:0KiB muxing overhead: unk
             var read = stream.Read(header, 0, 4);
             Assert.Equal(4, read);
             Assert.Equal(new byte[] { 0x89, 0x50, 0x4E, 0x47 }, header);
+        }
+
+        [Fact]
+        public void Plugin_ImplementsIHasWebPages_WithEmbeddedHtmlAndJs()
+        {
+            Assert.True(typeof(IHasWebPages).IsAssignableFrom(typeof(Plugin)));
+
+            var asm = typeof(Plugin).Assembly;
+            using var htmlStream = asm.GetManifestResourceStream("EmbyThemeMaker.Configuration.Settings.html");
+            using var jsStream = asm.GetManifestResourceStream("EmbyThemeMaker.Configuration.Settings.js");
+            Assert.NotNull(htmlStream);
+            Assert.NotNull(jsStream);
+
+            using var htmlReader = new StreamReader(htmlStream);
+            using var jsReader = new StreamReader(jsStream);
+            var html = htmlReader.ReadToEnd();
+            var js = jsReader.ReadToEnd();
+
+            Assert.Contains("data-controller=\"__plugin/ThemeMakerSettings\"", html);
+            Assert.Contains("3132e1e1-5884-4478-8b20-b1db7de27b25", js);
+        }
+
+        [Fact]
+        public void ThemeMakerPluginConfiguration_RoundTripsOptions()
+        {
+            var original = new ThemeMakerOptions
+            {
+                Mode = ThemeMode.Both,
+                Force = true,
+                IncludeMovies = true,
+                OnlyUnderPath = @"D:\tv",
+                Limit = 25,
+                Prefer = SourcePref.First,
+                AudioLang = "eng",
+                Preset = X264Preset.Medium,
+                Crf = 23,
+                NormalizeAudio = true,
+                TargetLoudnessLufs = -28.0,
+                TruePeakDb = -2.0,
+                LoudnessRangeLu = 11.0,
+                NormalizeVideoBackdropAudio = true,
+                NormalizeToleranceLu = 1.5,
+                NormalizeIncludeMovies = true,
+                Jobs = 4,
+                MaxNewThemesPerRun = 10,
+                RefreshAfter = false,
+            };
+
+            var dto = ThemeMakerPluginConfiguration.FromOptions(original);
+            var roundTripped = dto.ToOptions();
+
+            Assert.Equal(original.Mode, roundTripped.Mode);
+            Assert.Equal(original.Force, roundTripped.Force);
+            Assert.Equal(original.IncludeMovies, roundTripped.IncludeMovies);
+            Assert.Equal(original.OnlyUnderPath, roundTripped.OnlyUnderPath);
+            Assert.Equal(original.Limit, roundTripped.Limit);
+            Assert.Equal(original.Prefer, roundTripped.Prefer);
+            Assert.Equal(original.AudioLang, roundTripped.AudioLang);
+            Assert.Equal(original.Preset, roundTripped.Preset);
+            Assert.Equal(original.Crf, roundTripped.Crf);
+            Assert.Equal(original.NormalizeAudio, roundTripped.NormalizeAudio);
+            Assert.Equal(original.TargetLoudnessLufs, roundTripped.TargetLoudnessLufs);
+            Assert.Equal(original.TruePeakDb, roundTripped.TruePeakDb);
+            Assert.Equal(original.LoudnessRangeLu, roundTripped.LoudnessRangeLu);
+            Assert.Equal(original.NormalizeVideoBackdropAudio, roundTripped.NormalizeVideoBackdropAudio);
+            Assert.Equal(original.NormalizeToleranceLu, roundTripped.NormalizeToleranceLu);
+            Assert.Equal(original.NormalizeIncludeMovies, roundTripped.NormalizeIncludeMovies);
+            Assert.Equal(original.Jobs, roundTripped.Jobs);
+            Assert.Equal(original.MaxNewThemesPerRun, roundTripped.MaxNewThemesPerRun);
+            Assert.Equal(original.RefreshAfter, roundTripped.RefreshAfter);
         }
     }
 }
