@@ -67,6 +67,8 @@ namespace EmbyThemeMaker.Theme
             _logger.Info("[ThemeMaker] encode: maxHeight={0}, crf={1}, preset={2}, peakBitrate={3}, " +
                          "audioBitrate={4}, fadeIn={5}s, fadeOut={6}s",
                 cfg.MaxHeight, cfg.Crf, cfg.Preset, maxRate, cfg.AudioBitrate, cfg.FadeIn, cfg.FadeOut);
+            _logger.Info("[ThemeMaker] loudness: normalize={0}, target={1:0.0} LUFS, tp={2:0.0} dBTP, normalizeVideo={3}",
+                cfg.NormalizeAudio, cfg.TargetLoudnessLufs, cfg.TruePeakDb, cfg.NormalizeVideoBackdropAudio);
             _logger.Info("[ThemeMaker] output: video={0}/{1}, audio={2}",
                 cfg.OutDirName, cfg.OutName, cfg.AudioOutName);
 

@@ -74,9 +74,18 @@ namespace EmbyThemeMaker.Theme
                 "." + stem + "." + Process.GetCurrentProcess().Id + "." +
                 Thread.CurrentThread.ManagedThreadId + ".tmp" + ext);
 
+            var audioMap = AudioMap(src, redactStrmTarget, cfg);
+            LoudnormStats measured = null;
+            bool shouldNormalize = cfg.NormalizeAudio
+                && (target.Kind == TargetKind.Audio || cfg.NormalizeVideoBackdropAudio);
+            if (shouldNormalize)
+            {
+                measured = MeasureCutLoudness(ffmpeg, src, redactStrmTarget, start, dur, audioMap, cfg, ct);
+            }
+
             var args = target.Kind == TargetKind.Audio
-                ? BuildAudioArgs(src, redactStrmTarget, start, dur, tmp, target.OutName, cfg)
-                : BuildVideoArgs(src, redactStrmTarget, start, dur, tmp, target.OutName, cfg);
+                ? BuildAudioArgs(src, audioMap, start, dur, tmp, target.OutName, measured, cfg)
+                : BuildVideoArgs(src, audioMap, start, dur, tmp, target.OutName, measured, cfg);
 
             if (redactStrmTarget)
             {
@@ -92,7 +101,7 @@ namespace EmbyThemeMaker.Theme
             bool timedOut;
             try
             {
-                rc = RunFfmpeg(ffmpeg, args, out stderrTail, out timedOut, ct);
+                rc = RunFfmpeg(ffmpeg, args, out stderrTail, out _, out timedOut, ct);
             }
             catch (OperationCanceledException)
             {
@@ -123,34 +132,269 @@ namespace EmbyThemeMaker.Theme
                 return "ffmpeg produced no output";
             }
 
+            return ReplaceFileAtomic(tmp, target.OutPath);
+        }
+
+        /// <summary>
+        /// Measure EBU R128 loudness on an existing theme file. Returns null on success, or an error
+        /// message. When the file has no audio stream or is silent, <paramref name="isSilentOrNoAudio"/>
+        /// is set to true and null is returned so callers can skip gracefully.
+        /// </summary>
+        public string MeasureLoudness(string filePath, ThemeMakerOptions cfg, CancellationToken ct,
+                                      out LoudnormStats stats, out bool isSilentOrNoAudio)
+        {
+            stats = null;
+            isSilentOrNoAudio = false;
+
+            var ffmpeg = FfmpegPath;
+            if (string.IsNullOrEmpty(ffmpeg) || !File.Exists(ffmpeg))
+            {
+                return "Emby ffmpeg not found (FfmpegConfiguration.EncoderPath = '" + (ffmpeg ?? "null") + "')";
+            }
+
+            var args = new List<string>
+            {
+                "-hide_banner", "-nostdin",
+                "-i", filePath,
+                "-vn", "-dn", "-sn", "-map", "0:a:0",
+                "-af", LoudnormStats.BuildPass1Filter(cfg),
+                "-f", "null", "-",
+            };
+
+            int rc;
+            string stderrTail;
+            string fullStderr;
+            bool timedOut;
             try
             {
-                if (File.Exists(target.OutPath))
+                rc = RunFfmpeg(ffmpeg, args, out stderrTail, out fullStderr, out timedOut, ct);
+            }
+            catch (OperationCanceledException)
+            {
+                throw;
+            }
+            catch (Exception ex)
+            {
+                return "ffmpeg spawn failed: " + ex.Message;
+            }
+
+            if (timedOut)
+            {
+                return "ffmpeg killed: exceeded " + MaxRuntimeMinutes + " min runtime cap";
+            }
+
+            if (rc != 0)
+            {
+                if (fullStderr.IndexOf("Stream map '0:a:0' matches no streams", StringComparison.OrdinalIgnoreCase) >= 0
+                    || fullStderr.IndexOf("does not contain any stream", StringComparison.OrdinalIgnoreCase) >= 0)
+                {
+                    isSilentOrNoAudio = true;
+                    return null;
+                }
+
+                return "ffmpeg: " + stderrTail;
+            }
+
+            if (LoudnormStats.TryParse(fullStderr, out stats, out var silent))
+            {
+                return null;
+            }
+
+            if (silent)
+            {
+                isSilentOrNoAudio = true;
+                return null;
+            }
+
+            return "could not parse loudnorm stats from ffmpeg output";
+        }
+
+        /// <summary>
+        /// Apply two-pass linear loudnorm to an existing theme audio or video backdrop file using
+        /// atomic temp-file replacement. For video files, the video stream is copied losslessly.
+        /// </summary>
+        public string NormalizeExistingFile(string filePath, bool isVideo, LoudnormStats measured,
+                                            ThemeMakerOptions cfg, CancellationToken ct)
+        {
+            var ffmpeg = FfmpegPath;
+            if (string.IsNullOrEmpty(ffmpeg) || !File.Exists(ffmpeg))
+            {
+                return "Emby ffmpeg not found (FfmpegConfiguration.EncoderPath = '" + (ffmpeg ?? "null") + "')";
+            }
+
+            var dir = Path.GetDirectoryName(filePath) ?? ".";
+            var stem = Path.GetFileNameWithoutExtension(filePath);
+            var ext = Path.GetExtension(filePath);
+            var tmp = Path.Combine(dir,
+                "." + stem + ".norm." + Process.GetCurrentProcess().Id + "." +
+                Thread.CurrentThread.ManagedThreadId + ".tmp" + ext);
+
+            var pass2Filter = LoudnormStats.BuildPass2Filter(cfg, measured);
+            List<string> args;
+            if (isVideo)
+            {
+                var fmt = FormatByExt.TryGetValue(ext ?? string.Empty, out var f) ? f : "mp4";
+                args = new List<string>
+                {
+                    "-hide_banner", "-nostdin", "-y",
+                    "-i", filePath,
+                    "-map", "0:v:0", "-map", "0:a:0",
+                    "-dn", "-sn", "-map_metadata", "0",
+                    "-c:v", "copy",
+                    "-af", pass2Filter,
+                    "-c:a", "aac", "-b:a", cfg.AudioBitrate, "-ac", "2", "-ar", "48000",
+                    "-max_muxing_queue_size", "1024",
+                };
+                if (fmt == "mp4" || fmt == "mov")
+                {
+                    args.Add("-movflags");
+                    args.Add("+faststart");
+                }
+                args.Add("-f");
+                args.Add(fmt);
+                args.Add(tmp);
+            }
+            else
+            {
+                var (muxer, acodec) = AudioCodecByExt.TryGetValue(ext ?? string.Empty, out var pair)
+                    ? pair
+                    : ("mp3", "libmp3lame");
+                args = new List<string>
+                {
+                    "-hide_banner", "-nostdin", "-y",
+                    "-i", filePath,
+                    "-vn", "-dn", "-sn", "-map", "0:a:0", "-map_metadata", "0",
+                    "-af", pass2Filter,
+                    "-c:a", acodec,
+                };
+                if (acodec != "flac" && acodec != "pcm_s16le")
+                {
+                    args.Add("-b:a");
+                    args.Add(cfg.AudioBitrate);
+                }
+                args.Add("-ac");
+                args.Add("2");
+                args.Add("-ar");
+                args.Add("48000");
+                args.Add("-f");
+                args.Add(muxer);
+                args.Add(tmp);
+            }
+
+            int rc;
+            string stderrTail;
+            bool timedOut;
+            try
+            {
+                rc = RunFfmpeg(ffmpeg, args, out stderrTail, out _, out timedOut, ct);
+            }
+            catch (OperationCanceledException)
+            {
+                SafeDelete(tmp);
+                throw;
+            }
+            catch (Exception ex)
+            {
+                SafeDelete(tmp);
+                return "ffmpeg spawn failed: " + ex.Message;
+            }
+
+            if (timedOut)
+            {
+                SafeDelete(tmp);
+                return "ffmpeg killed: exceeded " + MaxRuntimeMinutes + " min runtime cap";
+            }
+
+            if (rc != 0)
+            {
+                SafeDelete(tmp);
+                return "ffmpeg: " + stderrTail;
+            }
+
+            if (!File.Exists(tmp) || new FileInfo(tmp).Length == 0)
+            {
+                SafeDelete(tmp);
+                return "ffmpeg produced no output";
+            }
+
+            return ReplaceFileAtomic(tmp, filePath);
+        }
+
+        private LoudnormStats MeasureCutLoudness(string ffmpeg, string src, bool redactStrmTarget,
+                                                 double start, double dur, string audioMap,
+                                                 ThemeMakerOptions cfg, CancellationToken ct)
+        {
+            var ci = CultureInfo.InvariantCulture;
+            var args = new List<string>
+            {
+                "-hide_banner", "-nostdin",
+                "-ss", start.ToString("0.000", ci), "-i", src, "-t", dur.ToString("0.000", ci),
+                "-vn", "-dn", "-sn", "-map", audioMap,
+                "-af", LoudnormStats.BuildPass1Filter(cfg),
+                "-f", "null", "-",
+            };
+
+            try
+            {
+                var rc = RunFfmpeg(ffmpeg, args, out var stderrTail, out var fullStderr, out var timedOut, ct);
+                if (timedOut || rc != 0)
+                {
+                    _logger.Debug("[ThemeMaker] loudnorm pass1 skipped ({0}); encoding without normalization",
+                        redactStrmTarget ? StrmResolver.RedactedTarget : stderrTail);
+                    return null;
+                }
+
+                if (LoudnormStats.TryParse(fullStderr, out var stats, out var isSilent))
+                {
+                    return stats;
+                }
+
+                _logger.Debug("[ThemeMaker] loudnorm pass1 {0}; encoding without normalization",
+                    isSilent ? "detected silence" : "stats unavailable");
+                return null;
+            }
+            catch (OperationCanceledException)
+            {
+                throw;
+            }
+            catch (Exception ex)
+            {
+                _logger.Debug("[ThemeMaker] loudnorm pass1 failed ({0}); encoding without normalization",
+                    SafeError(ex.Message, redactStrmTarget, src));
+                return null;
+            }
+        }
+
+        private static string ReplaceFileAtomic(string tmpPath, string destPath)
+        {
+            try
+            {
+                if (File.Exists(destPath))
                 {
                     // Atomic same-volume replace: the destination is never momentarily absent
                     // (matches Python's os.replace). Falls back to Move if Replace isn't supported.
                     try
                     {
-                        File.Replace(tmp, target.OutPath, null);
+                        File.Replace(tmpPath, destPath, null);
                     }
                     catch (PlatformNotSupportedException)
                     {
-                        File.Delete(target.OutPath);
-                        File.Move(tmp, target.OutPath);
+                        File.Delete(destPath);
+                        File.Move(tmpPath, destPath);
                     }
                 }
                 else
                 {
-                    File.Move(tmp, target.OutPath);
+                    File.Move(tmpPath, destPath);
                 }
+
+                return null;
             }
             catch (Exception ex)
             {
-                SafeDelete(tmp);
+                SafeDelete(tmpPath);
                 return "finalize failed: " + ex.Message;
             }
-
-            return null;
         }
 
         // ------------------------------------------------------------------ #
@@ -208,8 +452,24 @@ namespace EmbyThemeMaker.Theme
             return amap;
         }
 
-        private List<string> BuildVideoArgs(string src, bool redactStrmTarget, double start, double dur, string outTmp,
-                                            string outName, ThemeMakerOptions cfg)
+        internal static string BuildAudioFilter(double fin, double fout, double foutStart,
+                                                LoudnormStats measured, ThemeMakerOptions cfg)
+        {
+            var ci = CultureInfo.InvariantCulture;
+            var fades =
+                "afade=t=in:st=0:d=" + fin.ToString("0.000", ci) + "," +
+                "afade=t=out:st=" + foutStart.ToString("0.000", ci) + ":d=" + fout.ToString("0.000", ci);
+
+            if (measured == null || cfg == null)
+            {
+                return fades;
+            }
+
+            return LoudnormStats.BuildPass2Filter(cfg, measured) + "," + fades;
+        }
+
+        private List<string> BuildVideoArgs(string src, string audioMap, double start, double dur, string outTmp,
+                                            string outName, LoudnormStats measured, ThemeMakerOptions cfg)
         {
             var (fin, fout, foutStart) = FadeArgs(dur, cfg);
             var ci = CultureInfo.InvariantCulture;
@@ -220,9 +480,7 @@ namespace EmbyThemeMaker.Theme
                 "fade=t=in:st=0:d=" + fin.ToString("0.000", ci) + "," +
                 "fade=t=out:st=" + foutStart.ToString("0.000", ci) + ":d=" + fout.ToString("0.000", ci) + "," +
                 "format=yuv420p";
-            var af =
-                "afade=t=in:st=0:d=" + fin.ToString("0.000", ci) + "," +
-                "afade=t=out:st=" + foutStart.ToString("0.000", ci) + ":d=" + fout.ToString("0.000", ci);
+            var af = BuildAudioFilter(fin, fout, foutStart, measured, cfg);
 
             var fmt = FormatByExt.TryGetValue(Path.GetExtension(outName) ?? string.Empty, out var f) ? f : "mp4";
 
@@ -230,7 +488,7 @@ namespace EmbyThemeMaker.Theme
             {
                 "-hide_banner", "-nostdin", "-y",
                 "-ss", start.ToString("0.000", ci), "-i", src, "-t", dur.ToString("0.000", ci),
-                "-map", "0:v:0", "-map", AudioMap(src, redactStrmTarget, cfg),
+                "-map", "0:v:0", "-map", audioMap,
                 "-dn", "-map_chapters", "-1",
                 "-vf", vf,
                 "-af", af,
@@ -260,29 +518,41 @@ namespace EmbyThemeMaker.Theme
             return cmd;
         }
 
-        private List<string> BuildAudioArgs(string src, bool redactStrmTarget, double start, double dur, string outTmp,
-                                            string outName, ThemeMakerOptions cfg)
+        private List<string> BuildAudioArgs(string src, string audioMap, double start, double dur, string outTmp,
+                                            string outName, LoudnormStats measured, ThemeMakerOptions cfg)
         {
             var (fin, fout, foutStart) = FadeArgs(dur, cfg);
             var ci = CultureInfo.InvariantCulture;
-            var af =
-                "afade=t=in:st=0:d=" + fin.ToString("0.000", ci) + "," +
-                "afade=t=out:st=" + foutStart.ToString("0.000", ci) + ":d=" + fout.ToString("0.000", ci);
+            var af = BuildAudioFilter(fin, fout, foutStart, measured, cfg);
 
             var (muxer, acodec) = AudioCodecByExt.TryGetValue(Path.GetExtension(outName) ?? string.Empty, out var pair)
                 ? pair
                 : ("mp3", "libmp3lame");
 
-            return new List<string>
+            var cmd = new List<string>
             {
                 "-hide_banner", "-nostdin", "-y",
                 "-ss", start.ToString("0.000", ci), "-i", src, "-t", dur.ToString("0.000", ci),
-                "-vn", "-dn", "-map", AudioMap(src, redactStrmTarget, cfg),
+                "-vn", "-dn", "-map", audioMap,
                 "-map_chapters", "-1",
                 "-af", af,
-                "-c:a", acodec, "-b:a", cfg.AudioBitrate, "-ac", "2", "-ar", "48000",
-                "-f", muxer, outTmp,
+                "-c:a", acodec,
             };
+
+            if (acodec != "flac" && acodec != "pcm_s16le")
+            {
+                cmd.Add("-b:a");
+                cmd.Add(cfg.AudioBitrate);
+            }
+
+            cmd.Add("-ac");
+            cmd.Add("2");
+            cmd.Add("-ar");
+            cmd.Add("48000");
+            cmd.Add("-f");
+            cmd.Add(muxer);
+            cmd.Add(outTmp);
+            return cmd;
         }
 
         // ------------------------------------------------------------------ #
@@ -290,10 +560,11 @@ namespace EmbyThemeMaker.Theme
         // ------------------------------------------------------------------ #
         private const int MaxRuntimeMinutes = 30;
 
-        private int RunFfmpeg(string ffmpeg, List<string> args, out string stderrTail, out bool timedOut,
-                              CancellationToken ct)
+        private int RunFfmpeg(string ffmpeg, List<string> args, out string stderrTail, out string fullStderr,
+                              out bool timedOut, CancellationToken ct)
         {
             timedOut = false;
+            fullStderr = string.Empty;
             var psi = new ProcessStartInfo
             {
                 FileName = ffmpeg,
@@ -356,8 +627,10 @@ namespace EmbyThemeMaker.Theme
                 try { errTask.Wait(); } catch { /* reader faulted; use whatever was buffered */ }
                 try { outTask.Wait(); } catch { /* stdout is unused */ }
 
+                fullStderr = errBuf.ToString();
+
                 // Last 3 non-empty stderr lines (ffmpeg's error is usually at the tail).
-                var lines = errBuf.ToString()
+                var lines = fullStderr
                     .Split(new[] { '\n' }, StringSplitOptions.RemoveEmptyEntries)
                     .Select(s => s.TrimEnd('\r'))
                     .Where(s => s.Length > 0)

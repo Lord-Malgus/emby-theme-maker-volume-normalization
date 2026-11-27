@@ -53,6 +53,10 @@ Everything runs from **Dashboard → Scheduled Tasks**:
 - **Theme Maker: Generate** - actually encodes the theme files, per your settings. This is the only
   Theme Maker task that reads a STRM wrapper, and it does so only after the episode markers and output
   eligibility have been checked.
+- **Theme Maker: Normalize Existing Themes** - measures existing `theme.mp3` / `theme-music/*` (and
+  optionally `backdrops/theme.mp4` audio) across your libraries and normalizes files outside the
+  configured LUFS tolerance using two-pass linear EBU R128 `loudnorm` (skipping files already within
+  tolerance).
 
 Add a trigger to either (daily / interval / on startup) to run it on a schedule, or run on demand.
 All activity is logged to the Emby log with a `[ThemeMaker]` prefix.
@@ -71,6 +75,8 @@ All activity is logged to the Emby log with a `[ThemeMaker]` prefix.
 | **Preferred audio language** | e.g. `jpn` — picks that stream if present (blank = first) |
 | **Max video height / CRF / Preset / Peak bitrate** | libx264 quality controls |
 | **Audio bitrate / Fade in / Fade out** | audio + fade controls |
+| **Normalize audio loudness / Target LUFS / True peak / LRA** | two-pass linear EBU R128 `loudnorm` controls (default `-28 LUFS`, `-2.0 dBTP`) |
+| **Normalize video backdrop audio / Skip tolerance / Include movies** | controls `theme.mp4` normalization and the Normalize Existing Themes scheduled task |
 | **Output filenames / backdrop subfolder** | where and what to write |
 | **Parallel encodes** | how many ffmpeg jobs at once (default 1; keep 1 for STRM Generate runs) |
 | **Maximum new themes per Generate run** | series allowed to receive one or both configured outputs before Generate stops (default 1; existing skipped outputs do not count) |

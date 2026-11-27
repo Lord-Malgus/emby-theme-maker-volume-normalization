@@ -126,6 +126,46 @@ namespace EmbyThemeMaker.Config
         [MinValue(0)]
         public double FadeOut { get; set; } = 1.0;
 
+        // ----- Audio loudness -----
+
+        public CaptionItem LoudnessCaption { get; set; } = new CaptionItem("Audio loudness");
+
+        [DisplayName("Normalize audio loudness (EBU R128)")]
+        [Description("Apply two-pass linear EBU R128 loudness normalization (ffmpeg loudnorm) when generating themes and in the Normalize Existing Themes task.")]
+        public bool NormalizeAudio { get; set; } = true;
+
+        [DisplayName("Target loudness (LUFS)")]
+        [Description("Target integrated loudness in LUFS. Default -28 is a gentle background theme level; -24 is standard TV/broadcast loudness.")]
+        [MinValue(-50)]
+        [MaxValue(-5)]
+        public double TargetLoudnessLufs { get; set; } = -28.0;
+
+        [DisplayName("True peak ceiling (dBTP)")]
+        [Description("Maximum true peak in dBTP (ffmpeg loudnorm accepts -9 to 0). Default -2.0.")]
+        [MinValue(-9)]
+        [MaxValue(0)]
+        public double TruePeakDb { get; set; } = -2.0;
+
+        [DisplayName("Loudness range target (LRA, LU)")]
+        [Description("Target loudness range in LU for ffmpeg loudnorm. Default 11.0.")]
+        [MinValue(1)]
+        [MaxValue(50)]
+        public double LoudnessRangeLu { get; set; } = 11.0;
+
+        [DisplayName("Normalize video backdrop audio (theme.mp4)")]
+        [Description("Also normalize audio in backdrops/theme.mp4 during Generate and Normalize Existing Themes (video stream is copied losslessly when normalizing existing files).")]
+        public bool NormalizeVideoBackdropAudio { get; set; } = true;
+
+        [DisplayName("Skip tolerance for existing themes (LU)")]
+        [Description("Normalize Existing Themes skips files already within +/- this many LU of target and under the true peak ceiling. Default 1.5.")]
+        [MinValue(0)]
+        [MaxValue(10)]
+        public double NormalizeToleranceLu { get; set; } = 1.5;
+
+        [DisplayName("Include movies when normalizing existing themes")]
+        [Description("When running Normalize Existing Themes, also scan movie folders in addition to series folders (even if Include movies is off for intro-based generation).")]
+        public bool NormalizeIncludeMovies { get; set; } = true;
+
         // ----- Output names -----
 
         public CaptionItem OutputCaption { get; set; } = new CaptionItem("Output files");
@@ -234,6 +274,30 @@ namespace EmbyThemeMaker.Config
             {
                 context.AddValidationError(nameof(AudioBitrate),
                     "Audio bitrate must be a number with an optional k/M/G suffix, e.g. 192k.");
+            }
+
+            if (TargetLoudnessLufs < -50.0 || TargetLoudnessLufs > -5.0)
+            {
+                context.AddValidationError(nameof(TargetLoudnessLufs),
+                    "Target loudness must be between -50 and -5 LUFS.");
+            }
+
+            if (TruePeakDb < -9.0 || TruePeakDb > 0.0)
+            {
+                context.AddValidationError(nameof(TruePeakDb),
+                    "True peak ceiling must be between -9 and 0 dBTP.");
+            }
+
+            if (LoudnessRangeLu < 1.0 || LoudnessRangeLu > 50.0)
+            {
+                context.AddValidationError(nameof(LoudnessRangeLu),
+                    "Loudness range target must be between 1 and 50 LU.");
+            }
+
+            if (NormalizeToleranceLu < 0.1 || NormalizeToleranceLu > 10.0)
+            {
+                context.AddValidationError(nameof(NormalizeToleranceLu),
+                    "Skip tolerance must be between 0.1 and 10 LU.");
             }
         }
 
