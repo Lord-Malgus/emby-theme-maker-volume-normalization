@@ -82,12 +82,27 @@ jobs:
         with:
           subject-path: out/EmbyThemeMaker.dll
 
+      - name: Extract changelog section
+        if: startsWith(github.ref, 'refs/tags/')
+        shell: bash
+        run: |
+          TAG="${GITHUB_REF_NAME}"
+          awk -v tag="$TAG" '
+            $0 ~ "^## " tag "([[:space:]]|$)" { found=1; next }
+            found && /^## / { exit }
+            found { print }
+          ' CHANGELOG.md > release_notes.md || true
+          if [ ! -s release_notes.md ]; then
+            echo "Release $TAG" > release_notes.md
+          fi
+
       - name: Create GitHub Release
         if: startsWith(github.ref, 'refs/tags/')
         uses: softprops/action-gh-release@v2
         with:
           name: Theme Maker ${{ steps.ver.outputs.full }}
           tag_name: ${{ github.ref_name }}
+          body_path: release_notes.md
           generate_release_notes: true
           files: out/EmbyThemeMaker.dll
 
