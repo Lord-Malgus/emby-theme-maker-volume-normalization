@@ -1,5 +1,7 @@
 # Emby Theme Maker
 
+> **Fork notice:** This is a fork of [Oratorian/emby-theme-maker](https://github.com/Oratorian/emby-theme-maker) created to add configurable two-pass EBU R128 (`loudnorm`) audio loudness normalization options for generated themes (`theme.mp3` and `backdrops/theme.mp4`), along with a **Theme Maker: Normalize Existing Themes** scheduled task to measure and normalize existing theme files in place.
+
 An Emby Server plugin that turns Emby's **Intro Detection** markers into per-series **theme
 videos** (`backdrops/theme.mp4`) and **theme music** (`theme.mp3`) — using the server's own
 built-in ffmpeg. No external tools, no API key.
@@ -13,8 +15,7 @@ For each TV series, the plugin:
 
 1. Reads the intro markers (`IntroStart` / `IntroEnd`) straight from Emby's item database.
 2. Picks a representative episode (median intro length — robust against cold opens / specials).
-3. Cuts `[IntroStart → IntroEnd]` from that episode with Emby's bundled ffmpeg, re-encodes with
-   fade in/out, and writes the result into the series folder.
+3. Cuts `[IntroStart → IntroEnd]` from that episode with Emby's bundled ffmpeg, optionally applies two-pass linear EBU R128 loudness normalization, re-encodes with fade in/out, and writes the result into the series folder.
 4. Triggers a library scan so Emby registers the new theme media.
 
 Output depends on the **Mode** setting:
