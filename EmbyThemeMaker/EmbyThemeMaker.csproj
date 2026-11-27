@@ -40,6 +40,10 @@
   </ItemGroup>
 
   <ItemGroup>
+    <EmbeddedResource Include="thumb.png" />
+  </ItemGroup>
+
+  <ItemGroup>
     <InternalsVisibleTo Include="EmbyThemeMaker.Tests" />
   </ItemGroup>
 

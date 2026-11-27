@@ -1,9 +1,11 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using EmbyThemeMaker.Config;
 using EmbyThemeMaker.UI;
 using MediaBrowser.Common.Plugins;
 using MediaBrowser.Controller;
+using MediaBrowser.Model.Drawing;
 using MediaBrowser.Model.Logging;
 using MediaBrowser.Model.Plugins;
 using MediaBrowser.Model.Plugins.UI;
@@ -14,7 +16,7 @@ namespace EmbyThemeMaker
     /// Entry point for the Theme Maker plugin. Uses Emby's code-driven UI (IHasUIPages) so the
     /// settings page renders natively (no HTML/JS). The generation logic runs from Scheduled Tasks.
     /// </summary>
-    public class Plugin : BasePlugin, IHasUIPages, IHasPluginConfiguration
+    public class Plugin : BasePlugin, IHasUIPages, IHasPluginConfiguration, IHasThumbImage
     {
         private readonly ThemeMakerOptionsStore _optionsStore;
         private List<IPluginUIPageController> _pages;
@@ -37,6 +39,13 @@ namespace EmbyThemeMaker
             "server's built-in ffmpeg. Runs from Scheduled Tasks.";
 
         public override Guid Id => new Guid("3132e1e1-5884-4478-8b20-b1db7de27b25");
+
+        public Stream GetThumbImage()
+        {
+            return GetType().Assembly.GetManifestResourceStream(GetType().Namespace + ".thumb.png");
+        }
+
+        public ImageFormat ThumbImageFormat => ImageFormat.Png;
 
         /// <summary>Live, persisted settings — the single source of truth for the plugin.</summary>
         public ThemeMakerOptions Options => _optionsStore.GetOptions();

@@ -1,6 +1,7 @@
 using System;
 using EmbyThemeMaker.Config;
 using EmbyThemeMaker.Theme;
+using MediaBrowser.Common.Plugins;
 using Xunit;
 
 namespace EmbyThemeMaker.Tests
@@ -155,6 +156,20 @@ video:0KiB audio:10228KiB subtitle:0KiB global headers:0KiB muxing overhead: unk
             Assert.True(opts.NormalizeVideoBackdropAudio);
             Assert.Equal(1.5, opts.NormalizeToleranceLu);
             Assert.True(opts.NormalizeIncludeMovies);
+        }
+
+        [Fact]
+        public void Plugin_ImplementsIHasThumbImage_WithEmbeddedPng()
+        {
+            Assert.True(typeof(IHasThumbImage).IsAssignableFrom(typeof(Plugin)));
+
+            using var stream = typeof(Plugin).Assembly.GetManifestResourceStream("EmbyThemeMaker.thumb.png");
+            Assert.NotNull(stream);
+
+            var header = new byte[4];
+            var read = stream.Read(header, 0, 4);
+            Assert.Equal(4, read);
+            Assert.Equal(new byte[] { 0x89, 0x50, 0x4E, 0x47 }, header);
         }
     }
 }
